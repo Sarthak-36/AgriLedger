@@ -97,6 +97,13 @@ const PeopleIcon = () => (
   </svg>
 );
 
+const ProfileIcon = () => (
+  <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <path d="M20 21a8 8 0 1 0-16 0" />
+    <path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+  </svg>
+);
+
 const LogoutIcon = () => (
   <svg
     aria-hidden="true"
@@ -129,11 +136,20 @@ const MenuIcon = () => (
 
 const navLinkClass = ({ isActive }) =>
   [
-    "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold transition",
+    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition",
     isActive
       ? "bg-emerald-50 text-emerald-700 shadow-sm ring-1 ring-emerald-100"
       : "text-slate-600 hover:bg-slate-100 hover:text-emerald-700",
   ].join(" ");
+
+const NavSection = ({ title, children }) => (
+  <div className="space-y-1">
+    <p className="px-3 text-[11px] font-black uppercase tracking-wide text-slate-400">
+      {title}
+    </p>
+    <div className="space-y-1">{children}</div>
+  </div>
+);
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -203,60 +219,82 @@ const Navbar = () => {
 
       <aside
         className={[
-          "fixed bottom-0 left-0 top-[73px] z-40 w-72 max-w-[85vw] border-r border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur transition-transform md:z-20 md:flex md:w-64 md:max-w-none md:translate-x-0 md:flex-col md:shadow-sm",
+          "fixed bottom-0 left-0 top-[73px] z-40 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur transition-transform md:z-20 md:w-64 md:max-w-none md:translate-x-0 md:shadow-sm",
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full",
         ].join(" ")}
       >
-        <nav className="flex flex-1 flex-col gap-2">
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/dashboard" className={navLinkClass}>
-            <DashboardIcon />
-            <span>Dashboard</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/records" className={navLinkClass}>
-            <RecordsIcon />
-            <span>Records</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/farms" className={navLinkClass}>
-            <FarmIcon />
-            <span>Farms</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/inventory" className={navLinkClass}>
-            <InventoryIcon />
-            <span>Inventory</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/reports" className={navLinkClass}>
-            <ReportsIcon />
-            <span>Reports</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/people" className={navLinkClass}>
-            <PeopleIcon />
-            <span>People</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/bin" className={navLinkClass}>
-            <BinIcon />
-            <span>Bin</span>
-          </NavLink>
-          <NavLink onClick={() => setMobileMenuOpen(false)} to="/activity" className={navLinkClass}>
-            <ActivityIcon />
-            <span>Activity</span>
-          </NavLink>
+        <nav className="flex flex-1 flex-col gap-5 overflow-y-auto pr-1">
+          <NavSection title="Workspace">
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/dashboard" className={navLinkClass}>
+              <DashboardIcon />
+              <span>Dashboard</span>
+            </NavLink>
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/records" className={navLinkClass}>
+              <RecordsIcon />
+              <span>Records</span>
+            </NavLink>
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/reports" className={navLinkClass}>
+              <ReportsIcon />
+              <span>Reports</span>
+            </NavLink>
+          </NavSection>
+
+          <NavSection title="Manage">
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/farms" className={navLinkClass}>
+              <FarmIcon />
+              <span>Farms</span>
+            </NavLink>
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/inventory" className={navLinkClass}>
+              <InventoryIcon />
+              <span>Inventory</span>
+            </NavLink>
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/people" className={navLinkClass}>
+              <PeopleIcon />
+              <span>People</span>
+            </NavLink>
+          </NavSection>
+
+          <NavSection title="System">
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/activity" className={navLinkClass}>
+              <ActivityIcon />
+              <span>Activity</span>
+            </NavLink>
+            <NavLink onClick={() => setMobileMenuOpen(false)} to="/bin" className={navLinkClass}>
+              <BinIcon />
+              <span>Bin</span>
+            </NavLink>
+          </NavSection>
         </nav>
 
-        <div className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3 md:mt-auto">
-          <p className="text-xs font-black uppercase text-emerald-700">
-            Profile
-          </p>
-          <div className="mt-2 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-sm font-black text-white">
-              {username.slice(0, 2).toUpperCase()}
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <NavLink
+            onClick={() => setMobileMenuOpen(false)}
+            to="/profile"
+            className={({ isActive }) =>
+              [
+                "block rounded-lg border p-3 transition",
+                isActive
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-emerald-100 bg-emerald-50/70 hover:bg-emerald-50",
+              ].join(" ")
+            }
+          >
+            <p className="flex items-center gap-2 text-xs font-black uppercase text-emerald-700">
+              <ProfileIcon />
+              <span>Profile</span>
+            </p>
+            <div className="mt-2 flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-sm font-black text-white">
+                {username.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-black text-slate-950">
+                  {username}
+                </p>
+                <p className="text-xs font-medium text-slate-500">Signed in</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-black text-slate-950">
-                {username}
-              </p>
-              <p className="text-xs font-medium text-slate-500">Signed in</p>
-            </div>
-          </div>
+          </NavLink>
         </div>
       </aside>
     </>

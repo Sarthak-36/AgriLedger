@@ -152,11 +152,23 @@ const RecordsPage = () => {
       return;
     }
 
+    const returnInventory = window.confirm(
+      "Return the fertilizers used in this record back to inventory?"
+    );
+
     try {
       setDeletingId(dataId);
-      await api.delete("/data/delete", { data: { dataId } });
+      await api.delete("/data/delete", { data: { dataId, returnInventory } });
       setRecords((current) => current.filter((record) => record._id !== dataId));
-      toast.success("Record moved to Bin");
+      toast.success(
+        returnInventory
+          ? "Record moved to Bin and inventory restored"
+          : "Record moved to Bin"
+      );
+      if (returnInventory) {
+        const inventoryResponse = await api.get("/inventory/all");
+        setInventory(inventoryResponse.data.inventory || []);
+      }
     } catch (error) {
       toast.error(error.response?.data?.message || "Could not delete record");
     } finally {

@@ -1,5 +1,4 @@
 const router = require("express").Router();
-const jwt = require("jsonwebtoken");
 const { pool } = require("../db");
 const { logActivity } = require("../utils/activity");
 
@@ -8,23 +7,6 @@ const allowedUnits = ["ltr", "kg", "ml", "gm"];
 const parseNumber = (value) => {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
-};
-
-const authMiddleware = (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({ message: "Unauthorized" });
-        }
-
-        const token = authHeader.split(" ")[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.userId = decoded.userId;
-        next();
-    } catch (error) {
-        return res.status(401).json({ message: "Invalid token" });
-    }
 };
 
 const mapInventoryRows = (rows) =>
@@ -44,7 +26,7 @@ const mapInventoryRows = (rows) =>
         })),
     }));
 
-router.post("/add", authMiddleware, async (req, res) => {
+router.post("/add", async (req, res) => {
     let client;
     try {
         const { fertilizerName, unit, currentStock, lowStockThreshold, supplier, cost } = req.body;
@@ -151,7 +133,7 @@ router.post("/add", authMiddleware, async (req, res) => {
     }
 });
 
-router.patch("/update", authMiddleware, async (req, res) => {
+router.patch("/update", async (req, res) => {
     try {
         const {
             inventoryId,
@@ -275,7 +257,7 @@ router.patch("/update", authMiddleware, async (req, res) => {
     }
 });
 
-router.get("/all", authMiddleware, async (req, res) => {
+router.get("/all", async (req, res) => {
     try {
         const result = await pool.query(
             `SELECT i.id AS "_id",
@@ -314,7 +296,7 @@ router.get("/all", authMiddleware, async (req, res) => {
     }
 });
 
-router.patch("/purchase", authMiddleware, async (req, res) => {
+router.patch("/purchase", async (req, res) => {
     const client = await pool.connect();
     try {
         const { inventoryId, quantity, cost, supplier, purchasedAt } = req.body;
@@ -383,7 +365,7 @@ router.patch("/purchase", authMiddleware, async (req, res) => {
     }
 });
 
-router.delete("/delete", authMiddleware, async (req, res) => {
+router.delete("/delete", async (req, res) => {
     try {
         const { inventoryId } = req.body;
         const result = await pool.query(

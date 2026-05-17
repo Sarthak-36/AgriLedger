@@ -9,6 +9,7 @@ import LoginPage from "./pages/LoginPage";
 import BinPage from "./pages/BinPage";
 import FarmsPage from "./pages/FarmsPage";
 import InventoryPage from "./pages/InventoryPage";
+import ProfilePage from "./pages/ProfilePage";
 import RecordsPage from "./pages/RecordsPage";
 import ReportsPage from "./pages/ReportsPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -92,6 +93,15 @@ function App() {
             <ProtectedRoute>
               <Navbar />
               <ApplicatorsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Navbar />
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

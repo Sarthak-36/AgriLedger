@@ -44,6 +44,7 @@ const initDb = async () => {
       applied_by TEXT DEFAULT '',
       notes TEXT DEFAULT '',
       is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      inventory_restored_on_delete BOOLEAN NOT NULL DEFAULT FALSE,
       deleted_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -109,6 +110,9 @@ const initDb = async () => {
   await pool.query(`
     ALTER TABLE farm_log_fertilizers
       ADD COLUMN IF NOT EXISTS inventory_id UUID REFERENCES inventory_items(id) ON DELETE SET NULL;
+
+    ALTER TABLE farm_logs
+      ADD COLUMN IF NOT EXISTS inventory_restored_on_delete BOOLEAN NOT NULL DEFAULT FALSE;
   `);
 };
 

@@ -1,5 +1,4 @@
 const router = require("express").Router();
-const jwt = require("jsonwebtoken");
 const { pool } = require("../db");
 const { logActivity } = require("../utils/activity");
 
@@ -34,23 +33,6 @@ const convertQuantity = (quantity, fromUnit, toUnit) => {
     return (quantity * unitToBase[fromUnit]) / unitToBase[toUnit];
 };
 
-const authMiddleware = (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({ message: "Unauthorized" });
-        }
-
-        const token = authHeader.split(" ")[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.userId = decoded.userId;
-        next();
-    } catch (error) {
-        return res.status(401).json({ message: "Invalid token" });
-    }
-};
-
 const cleanupExpiredBinRecords = async (userId) => {
     await pool.query(
         `DELETE FROM farm_logs
@@ -71,6 +53,7 @@ const mapLogRows = (rows) =>
         appliedBy: row.appliedBy || "",
         notes: row.notes || "",
         isDeleted: row.isDeleted,
+        inventoryRestoredOnDelete: row.inventoryRestoredOnDelete,
         deletedAt: row.deletedAt,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -90,6 +73,7 @@ const fetchLogs = async (userId, deleted) => {
                 l.applied_by AS "appliedBy",
                 l.notes,
                 l.is_deleted AS "isDeleted",
+                l.inventory_restored_on_delete AS "inventoryRestoredOnDelete",
                 l.deleted_at AS "deletedAt",
                 l.created_at AS "createdAt",
                 l.updated_at AS "updatedAt",
@@ -184,7 +168,63 @@ const restoreFertilizersToInventory = async (client, userId, fertilizers) => {
     }
 };
 
-router.post("/add", authMiddleware, async (req, res) => {
+const deductFertilizersFromInventory = async (client, userId, fertilizers) => {
+    for (const fertilizer of fertilizers) {
+        let inventoryItem;
+
+        if (fertilizer.inventory_id) {
+            const result = await client.query(
+                `SELECT id, unit, current_stock
+                 FROM inventory_items
+                 WHERE id = $1 AND user_id = $2
+                 FOR UPDATE`,
+                [fertilizer.inventory_id, userId]
+            );
+            inventoryItem = result.rows[0];
+        }
+
+        if (!inventoryItem) {
+            const result = await client.query(
+                `SELECT id, unit, current_stock
+                 FROM inventory_items
+                 WHERE user_id = $1 AND fertilizer_name = $2
+                 FOR UPDATE`,
+                [userId, fertilizer.name]
+            );
+            inventoryItem = result.rows.find((item) =>
+                areCompatibleUnits(fertilizer.unit, item.unit)
+            );
+        }
+
+        if (!inventoryItem) {
+            throw new Error(`${fertilizer.name} is not in inventory`);
+        }
+
+        const deductedQuantity = convertQuantity(
+            Number(fertilizer.quantity),
+            fertilizer.unit,
+            inventoryItem.unit
+        );
+
+        if (!Number.isFinite(deductedQuantity)) {
+            throw new Error(`Invalid unit conversion for ${fertilizer.name}`);
+        }
+
+        if (Number(inventoryItem.current_stock) < deductedQuantity) {
+            throw new Error(`Not enough ${fertilizer.name} stock to restore record`);
+        }
+
+        await client.query(
+            `UPDATE inventory_items
+             SET current_stock = current_stock - $1,
+                 updated_at = NOW()
+             WHERE id = $2 AND user_id = $3`,
+            [deductedQuantity, inventoryItem.id, userId]
+        );
+    }
+};
+
+router.post("/add", async (req, res) => {
     const client = await pool.connect();
     try {
         await cleanupExpiredBinRecords(req.userId);
@@ -384,7 +424,7 @@ router.post("/add", authMiddleware, async (req, res) => {
     }
 });
 
-router.patch("/update", authMiddleware, async (req, res) => {
+router.patch("/update", async (req, res) => {
     const client = await pool.connect();
     try {
         await cleanupExpiredBinRecords(req.userId);
@@ -627,7 +667,7 @@ router.patch("/update", authMiddleware, async (req, res) => {
     }
 });
 
-router.get("/all", authMiddleware, async (req, res) => {
+router.get("/all", async (req, res) => {
     try {
         await cleanupExpiredBinRecords(req.userId);
         const data = await fetchLogs(req.userId, false);
@@ -638,7 +678,7 @@ router.get("/all", authMiddleware, async (req, res) => {
     }
 });
 
-router.get("/bin", authMiddleware, async (req, res) => {
+router.get("/bin", async (req, res) => {
     try {
         await cleanupExpiredBinRecords(req.userId);
         const data = await fetchLogs(req.userId, true);
@@ -649,36 +689,65 @@ router.get("/bin", authMiddleware, async (req, res) => {
     }
 });
 
-router.delete("/delete", authMiddleware, async (req, res) => {
+router.delete("/delete", async (req, res) => {
+    const client = await pool.connect();
     try {
         await cleanupExpiredBinRecords(req.userId);
-        const { dataId } = req.body;
-        const result = await pool.query(
+        const { dataId, returnInventory = false } = req.body;
+
+        await client.query("BEGIN");
+
+        const result = await client.query(
             `UPDATE farm_logs
-             SET is_deleted = TRUE, deleted_at = NOW(), updated_at = NOW()
+             SET is_deleted = TRUE,
+                 deleted_at = NOW(),
+                 inventory_restored_on_delete = $3,
+                 updated_at = NOW()
              WHERE id = $1 AND user_id = $2 AND is_deleted = FALSE
              RETURNING id, plot_name`,
-            [dataId, req.userId]
+            [dataId, req.userId, Boolean(returnInventory)]
         );
 
         if (!result.rowCount) {
+            await client.query("ROLLBACK");
             return res.status(404).json({ message: "Data not found" });
         }
+
+        if (returnInventory) {
+            const fertilizersResult = await client.query(
+                `SELECT inventory_id, name, quantity, unit
+                 FROM farm_log_fertilizers
+                 WHERE log_id = $1
+                 ORDER BY sort_order`,
+                [dataId]
+            );
+            await restoreFertilizersToInventory(
+                client,
+                req.userId,
+                fertilizersResult.rows
+            );
+        }
+
+        await client.query("COMMIT");
 
         await logActivity(req.userId, {
             action: "moved to bin",
             entityType: "record",
             entityName: result.rows[0].plot_name,
+            details: returnInventory ? "Inventory returned" : "",
         });
 
         res.status(200).json({ message: "Data moved to bin" });
     } catch (error) {
+        await client.query("ROLLBACK");
         console.error("Error moving data to bin:", error);
         res.status(500).json({ message: "Server error" });
+    } finally {
+        client.release();
     }
 });
 
-router.delete("/delete-permanent", authMiddleware, async (req, res) => {
+router.delete("/delete-permanent", async (req, res) => {
     try {
         await cleanupExpiredBinRecords(req.userId);
         const { dataId } = req.body;
@@ -704,32 +773,82 @@ router.delete("/delete-permanent", authMiddleware, async (req, res) => {
     }
 });
 
-router.patch("/restore", authMiddleware, async (req, res) => {
+router.patch("/restore", async (req, res) => {
+    const client = await pool.connect();
     try {
         await cleanupExpiredBinRecords(req.userId);
         const { dataId } = req.body;
-        const result = await pool.query(
+
+        await client.query("BEGIN");
+
+        const logResult = await client.query(
+            `SELECT id, plot_name, inventory_restored_on_delete
+             FROM farm_logs
+             WHERE id = $1 AND user_id = $2 AND is_deleted = TRUE
+             FOR UPDATE`,
+            [dataId, req.userId]
+        );
+
+        if (!logResult.rowCount) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Data not found in bin" });
+        }
+
+        if (logResult.rows[0].inventory_restored_on_delete) {
+            const fertilizersResult = await client.query(
+                `SELECT inventory_id, name, quantity, unit
+                 FROM farm_log_fertilizers
+                 WHERE log_id = $1
+                 ORDER BY sort_order`,
+                [dataId]
+            );
+
+            try {
+                await deductFertilizersFromInventory(
+                    client,
+                    req.userId,
+                    fertilizersResult.rows
+                );
+            } catch (stockError) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({ message: stockError.message });
+            }
+        }
+
+        const result = await client.query(
             `UPDATE farm_logs
-             SET is_deleted = FALSE, deleted_at = NULL, updated_at = NOW()
+             SET is_deleted = FALSE,
+                 deleted_at = NULL,
+                 inventory_restored_on_delete = FALSE,
+                 updated_at = NOW()
              WHERE id = $1 AND user_id = $2 AND is_deleted = TRUE
              RETURNING id, plot_name`,
             [dataId, req.userId]
         );
 
         if (!result.rowCount) {
+            await client.query("ROLLBACK");
             return res.status(404).json({ message: "Data not found in bin" });
         }
+
+        await client.query("COMMIT");
 
         await logActivity(req.userId, {
             action: "restored",
             entityType: "record",
             entityName: result.rows[0].plot_name,
+            details: logResult.rows[0].inventory_restored_on_delete
+                ? "Inventory deducted again"
+                : "",
         });
 
         res.status(200).json({ message: "Data restored successfully" });
     } catch (error) {
+        await client.query("ROLLBACK");
         console.error("Error restoring data:", error);
         res.status(500).json({ message: "Server error" });
+    } finally {
+        client.release();
     }
 });
 

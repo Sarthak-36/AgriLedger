@@ -1,26 +1,8 @@
 const router = require("express").Router();
-const jwt = require("jsonwebtoken");
 const { pool } = require("../db");
 const { logActivity } = require("../utils/activity");
 
-const authMiddleware = (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({ message: "Unauthorized" });
-        }
-
-        const token = authHeader.split(" ")[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.userId = decoded.userId;
-        next();
-    } catch (error) {
-        return res.status(401).json({ message: "Invalid token" });
-    }
-};
-
-router.get("/all", authMiddleware, async (req, res) => {
+router.get("/all", async (req, res) => {
     try {
         const result = await pool.query(
             `SELECT id AS "_id", name, created_at AS "createdAt", updated_at AS "updatedAt"
@@ -37,7 +19,7 @@ router.get("/all", authMiddleware, async (req, res) => {
     }
 });
 
-router.post("/add", authMiddleware, async (req, res) => {
+router.post("/add", async (req, res) => {
     try {
         const { name } = req.body;
         const cleanName = name?.trim();
@@ -68,7 +50,7 @@ router.post("/add", authMiddleware, async (req, res) => {
     }
 });
 
-router.delete("/delete", authMiddleware, async (req, res) => {
+router.delete("/delete", async (req, res) => {
     try {
         const { applicatorId } = req.body;
         const result = await pool.query(
