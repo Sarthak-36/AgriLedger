@@ -1,0 +1,27 @@
+{
+  "name": "agriledger-server",
+  "version": "1.0.0",
+  "description": "AgriLedger - efficiently manage history and data of your farm.",
+  "license": "ISC",
+  "author": "sarthak ukharde",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "nodemon index.js",
+    "server": "nodemon index.js",
+    "build": "npm i"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "colors": "^1.4.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "path": "^0.12.7",
+    "pg": "^8.20.0"
+  }
+}

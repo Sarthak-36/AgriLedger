@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@source "./**/*.{js,jsx,ts,tsx}";
+
+html, body, #root {
+  min-height: 100%;
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+body {
+  background:
+    radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 28rem),
+    linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
